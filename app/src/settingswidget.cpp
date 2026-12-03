@@ -33,7 +33,10 @@ SettingsWidget::SettingsWidget(QWidget *parent) : QWidget(parent) {
     m_sleep->addItem("5 minutes", 2);
     m_sleep->addItem("30 minutes", 3);
     m_sleep->setCurrentIndex(3);
-    m_sleepBtn = new QPushButton("Apply");
+    m_sleepBtn = new QPushButton("Apply (experimental)");
+    auto *sleepWarning = new QLabel("Experimental standby fix: may reset Fn, response time and other keyboard options. Test in wireless mode after applying over USB.");
+    sleepWarning->setWordWrap(true);
+    power->addRow(sleepWarning);
     power->addRow("Sleep after", m_sleep);
     power->addRow(QString(), m_sleepBtn);
     root->addWidget(powerBox);
@@ -46,6 +49,8 @@ SettingsWidget::SettingsWidget(QWidget *parent) : QWidget(parent) {
     m_batt = new QLabel("Battery: —");
     scr->addWidget(m_clockBtn);
     scr->addWidget(m_batt);
+    auto *batteryRefresh = new QPushButton("Refresh battery");
+    scr->addWidget(batteryRefresh);
     root->addWidget(screenBox);
 
     m_status = new QLabel;
@@ -54,8 +59,7 @@ SettingsWidget::SettingsWidget(QWidget *parent) : QWidget(parent) {
 
     connect(m_sleepBtn, &QPushButton::clicked, this, &SettingsWidget::applySleep);
     connect(m_clockBtn, &QPushButton::clicked, this, &SettingsWidget::syncClockNow);
-    connect(&m_battTimer, &QTimer::timeout, this, &SettingsWidget::pollBattery);
-    m_battTimer.start(15000);
+    connect(batteryRefresh, &QPushButton::clicked, this, &SettingsWidget::pollBattery);
     refreshConnection();
     pollBattery();
 }
@@ -73,7 +77,7 @@ void SettingsWidget::refreshConnection() {
 void SettingsWidget::applySleep() {
     int code = m_sleep->currentData().toInt();
     if (Device::instance()->setSleep(code))
-        m_status->setText("Sleep timer applied.");
+        m_status->setText("Sleep command acknowledged; standby not verified.");
     else
         m_status->setText(QString("Error: %1").arg(Device::instance()->lastError()));
     m_status->setStyleSheet(m_status->text().startsWith("Sleep")

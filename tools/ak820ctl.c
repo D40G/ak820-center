@@ -1,3 +1,4 @@
+#include "../common/sleep_packet.h"
 /*
  * ak820ctl — CLI test/control tool for the AJAZZ AK820 Pro "legacy" protocol
  * recovered by decompiling DeviceDriver.exe 1.0.0.5 (see ../PROTOCOL.md).
@@ -221,13 +222,19 @@ static int run_session(unsigned char cmd, unsigned char sub, unsigned short valu
     if (!dev) { hid_exit(); return 1; }
     if (start_session(dev, 1) == 0) {
         ctrl_pkt(p, cmd, sub, value);
-        exchange(dev, p);
-        if (ack_ok(p, cmd)) {
+        if (exchange(dev, p) >= 0 && ack_ok(p, cmd)) {
             if (build_data) {
                 build_data(p, ctx);
-                exchange(dev, p);
+                if (exchange(dev, p) < 0) {
+                    finish(dev, 1);
+                    hid_close(dev);
+                    hid_exit();
+                    return 1;
+                }
             }
-            rc = (commit(dev) == 0 && finish(dev, 1) == 0) ? 0 : 1;
+            int committed = commit(dev);
+            int finished = finish(dev, 1);
+            rc = (committed == 0 && finished == 0) ? 0 : 1;
         } else {
             fprintf(stderr, "cmd %02x rejected (status %02x)\n", cmd, p[3]);
             finish(dev, 1);
@@ -253,9 +260,7 @@ static void build_clock(unsigned char p[PKT], const void *ctx) {
 }
 
 static void build_sleep(unsigned char p[PKT], const void *ctx) {
-    memset(p, 0, PKT);
-    p[8] = *(const unsigned char *)ctx;
-    p[62] = 0xAA; p[63] = 0x55;
+    ak820_build_sleep_packet(p, *(const int *)ctx);
 }
 
 static void build_light(unsigned char p[PKT], const void *ctx) {
