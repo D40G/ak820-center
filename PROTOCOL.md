@@ -49,7 +49,7 @@ Control packet: `[04, cmd, subcmd, 0,0,0,0,0, value_lo, value_hi, 0…]`
 | `0x02` | COMMIT | W | 0 | — |
 | `0x11` | WRITE keymap **base layer** | W | 9 (block count) | 576 B: 144 slots × 4 + `AA 55` |
 | `0x13` | Write LED effect | W | 1 | mode packet (below) |
-| `0x17` | Write sleep timer | W | 1 | data[8] = 0/1/2/3 (never, 1, 5, 30 min) |
+| `0x17` | Write sleep timer | W | 1 | candidate corrected payload: data[6] = 0/1/2/3 (never, 1, 5, 30 min); see SLEEP-FIX.md |
 | `0x18` | START | W | flag (1 settings, 0 image/RGB) | — |
 | `0x19` | Open MACRO session | W | — | — |
 | `0x20` | Battery read | R | — | req **without the 04 prefix**: `[20 01]`, reply `[20 01 00 pct]` (FF = wired full) |

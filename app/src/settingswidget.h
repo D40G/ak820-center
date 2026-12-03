@@ -8,7 +8,6 @@
 #include <QComboBox>
 #include <QPushButton>
 #include <QLabel>
-#include <QTimer>
 
 namespace ak820 {
 
@@ -30,7 +29,6 @@ private:
     QLabel *m_batt = nullptr;
     QLabel *m_conn = nullptr;
     QLabel *m_status = nullptr;
-    QTimer m_battTimer;
 };
 
 } /* namespace ak820 */

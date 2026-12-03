@@ -2,6 +2,7 @@
  * device.cpp — AK820 Pro legacy protocol implementation (see PROTOCOL.md)
  */
 #include "device.h"
+#include "../../common/sleep_packet.h"
 
 #include <hidapi/hidapi.h>
 #include <QDateTime>
@@ -215,9 +216,10 @@ bool Device::setLighting(const LightingConfig &cfg) {
 
 bool Device::setSleep(int code) {
     Packet d;
-    d.fill(0);
-    d[8] = (uint8_t)code;
-    d[62] = 0xAA; d[63] = 0x55;
+    if (!ak820_build_sleep_packet(d.data(), code)) {
+        m_error = QStringLiteral("Invalid sleep timeout");
+        return false;
+    }
     return writeSetting(CMD_SLEEP, 1, 1, &d);
 }
 
