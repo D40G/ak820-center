@@ -1,5 +1,5 @@
 /*
- * device.cpp — AK820 Pro legacy protocol implementation (see PROTOCOL.md)
+ * device.cpp — AK820 Pro legacy protocol implementation (see docs/reverse-engineering/PROTOCOL.md)
  */
 #include "device.h"
 #include "../../common/sleep_packet.h"

@@ -6,7 +6,6 @@
 !/.gitignore
 !/README.md
 !/LICENSE
-!/PROTOCOL.md
 !/app/
 !/tools/
 !/packaging/
@@ -14,8 +13,6 @@
 !/docs/
 !/common/
 !/tests/
-!/SLEEP-FIX.md
-!/PARITY-STATUS.md
 
 # build artifacts
 app/build/

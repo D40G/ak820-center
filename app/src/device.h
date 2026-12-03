@@ -1,6 +1,6 @@
 /*
  * device.h — AK820 Pro HID communication layer ("legacy" 0xFF13 protocol)
- * See ../PROTOCOL.md. Decompiled from DeviceDriver.exe 1.0.0.5.
+ * See docs/reverse-engineering/PROTOCOL.md. Decompiled from DeviceDriver.exe 1.0.0.5.
  */
 #pragma once
 

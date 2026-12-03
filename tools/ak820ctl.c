@@ -1,7 +1,7 @@
 #include "../common/sleep_packet.h"
 /*
  * ak820ctl — CLI test/control tool for the AJAZZ AK820 Pro "legacy" protocol
- * recovered by decompiling DeviceDriver.exe 1.0.0.5 (see ../PROTOCOL.md).
+ * recovered by decompiling DeviceDriver.exe 1.0.0.5 (see docs/reverse-engineering/PROTOCOL.md).
  * Wired USB only: the dongle exposes different interfaces (0xFF60).
  *
  * Build : gcc -O2 -Wall -o ak820ctl ak820ctl.c -lhidapi-hidraw
@@ -100,7 +100,7 @@ static hid_device *open_dongle(void) {
     return dev;
 }
 
-/* T1: 65-byte feature report exchange (04 xx) — see PROTOCOL.md */
+/* T1: 65-byte feature report exchange (04 xx) — see docs/reverse-engineering/PROTOCOL.md */
 static int exchange(hid_device *dev, unsigned char pkt[PKT]) {
     unsigned char wire[65] = { 0 };
     unsigned char resp[65] = { 0 };

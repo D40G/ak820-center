@@ -236,7 +236,7 @@ A matching checksum verifies file integrity against the manifest, not independen
 
 [GitHub Actions](https://github.com/D40G/ak820-center/actions) contains the **Linux release candidates** workflow. It can be run manually or triggered by an experimental tag such as `v1.1.0-experimental.2`. It builds version-specific DEB and RPM candidates, an Arch package and an AppImage. The workflow uploads Actions artifacts for inspection; it does **not** automatically publish public releases.
 
-Maintainer setup, approved linuxdeploy checksums, build targets, package verification and the release checklist are documented in [packaging/release/README.md](packaging/release/README.md).
+Maintainer setup, approved linuxdeploy checksums, build targets, package verification and the release checklist are documented in [docs/packaging/linux-releases.md](docs/packaging/linux-releases.md).
 
 The initial packaging layer and workflow are candidates: syntax and offline protocol tests have passed during preparation, but actual multi-distribution builds, portable launch, package installation and the new device rule still require validation. Publish only tested assets, with checksums and applicable bundled-library license notices/source availability.
 
@@ -267,16 +267,19 @@ Offline tests do not require a connected keyboard.
 
 Standby and macro playback have been successfully tested on physical AJAZZ AK820 Pro hardware running CachyOS.
 
-## Reverse Engineering
+## Documentation
+
+Full project documentation is available in the [Documentation Center](docs/README.md).
+
+| Documentation | Description |
+|---|---|
+| [Development](docs/development/) | Application architecture and development |
+| [Reverse Engineering](docs/reverse-engineering/) | HID protocols, commands, macros and feature parity |
+| [Fixes](docs/fixes/) | Bug investigations and technical corrections |
+| [Packaging](docs/packaging/) | Linux packaging and automated builds |
+| [Release Notes](docs/releases/) | Version history and changes |
 
 This fork uses the official AJAZZ AK820 Pro Windows software V1.0.0.5 as a reference for reconstructing keyboard communication protocols.
-
-Additional reverse-engineering documentation is available in:
-
-- `PROTOCOL.md`
-- `PARITY-STATUS.md`
-- `SLEEP-FIX.md`
-- `docs/reverse-engineering/`
 
 The long-term objective is to reproduce the functionality of the official Windows software through a native Linux implementation without requiring Wine or a Windows installation.
 

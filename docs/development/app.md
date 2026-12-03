@@ -2,7 +2,7 @@
 
 Open-source reimplementation, compiled natively for Linux, of the official
 AJAZZ AK820 Pro Windows app (V1.0.0.5, decompiled — see
-[`../PROTOCOL.md`](../PROTOCOL.md)).
+[`../reverse-engineering/PROTOCOL.md`](../reverse-engineering/PROTOCOL.md)).
 
 ## Features
 
@@ -53,7 +53,7 @@ cd app/packaging && makepkg -si
 **Wired (USB-C) mode only**: vendor interface usage page `0xFF13`,
 65-byte feature reports, transactions `START 04 18 → cmd → COMMIT 04 02 →
 FINISH 04 F0` with 35 ms between writes. Full details in
-[`../PROTOCOL.md`](../PROTOCOL.md). The keyboard does not expose keymap/macro
+[`../reverse-engineering/PROTOCOL.md`](../reverse-engineering/PROTOCOL.md). The keyboard does not expose keymap/macro
 reads: state is persisted client-side
 (`~/.config/ak820-center/state.json`), exactly like the official app keeps
 its `config.xml`.
