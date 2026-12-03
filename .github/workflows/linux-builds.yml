@@ -40,7 +40,7 @@ jobs:
           docker run --rm -v "$PWD:/src:ro" -v "$RUNNER_TEMP/packages:/out" "$IMAGE" bash -euc '
             if [ "$1" = deb ]; then
               apt-get update
-              DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential cmake pkg-config qt6-base-dev libhidapi-dev dpkg-dev
+              DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential cmake pkg-config qt6-base-dev libgl-dev libglx-dev libopengl-dev file libhidapi-dev dpkg-dev
             else
               dnf install -y gcc gcc-c++ make cmake pkgconf-pkg-config qt6-qtbase-devel hidapi-devel rpm-build
             fi
@@ -75,7 +75,7 @@ jobs:
       - name: Install Qt and packaging dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential cmake pkg-config qt6-base-dev qmake6 qt6-wayland qt6-image-formats-plugins libhidapi-dev libfuse2 curl file desktop-file-utils patchelf
+          sudo apt-get install -y build-essential cmake pkg-config qt6-base-dev libgl-dev libglx-dev libopengl-dev file qmake6 qt6-wayland qt6-image-formats-plugins libhidapi-dev libfuse2 curl file desktop-file-utils patchelf
       - name: Build AppImage
         env:
           LINUXDEPLOY_SHA256: ${{ vars.LINUXDEPLOY_SHA256 }}
