@@ -1,0 +1,4 @@
+# Candidate local-seat access rule. Wired device IDs only; no input group.
+# Still matches all hidraw interfaces of these IDs, not only vendor interfaces.
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0c45", ATTRS{idProduct}=="8009", TAG+="uaccess"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0c45", ATTRS{idProduct}=="800a", TAG+="uaccess"

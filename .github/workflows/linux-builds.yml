@@ -1,0 +1,88 @@
+name: Linux release candidates
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Version label for candidate builds
+        required: true
+        default: v1.1.0-experimental.2
+  push:
+    tags: ['v*-experimental.*']
+permissions:
+  contents: read
+env:
+  RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {target: ubuntu-22.04, image: 'ubuntu:22.04', format: deb}
+          - {target: ubuntu-24.04, image: 'ubuntu:24.04', format: deb}
+          - {target: ubuntu-26.04, image: 'ubuntu:26.04', format: deb}
+          - {target: debian-12, image: 'debian:12', format: deb}
+          - {target: debian-13, image: 'debian:13', format: deb}
+          - {target: fedora-44, image: 'quay.io/fedora/fedora:44', format: rpm}
+          - {target: fedora-45, image: 'quay.io/fedora/fedora:45', format: rpm}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Build in target distribution
+        env:
+          IMAGE: ${{ matrix.image }}
+          TARGET: ${{ matrix.target }}
+          FORMAT: ${{ matrix.format }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/packages"
+          docker run --rm -v "$PWD:/src:ro" -v "$RUNNER_TEMP/packages:/out" "$IMAGE" bash -euc '
+            if [ "$1" = deb ]; then
+              apt-get update
+              DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential cmake pkg-config qt6-base-dev libhidapi-dev dpkg-dev
+            else
+              dnf install -y gcc gcc-c++ make cmake pkgconf-pkg-config qt6-qtbase-devel hidapi-devel rpm-build
+            fi
+            bash /src/packaging/release/build.sh "$1" "$2" "$3" /out
+          ' -- "$FORMAT" "$TARGET" "$RELEASE_TAG"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ matrix.target }}-x86_64
+          path: ${{ runner.temp }}/packages/*
+          if-no-files-found: error
+  arch:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build Arch package
+        run: |
+          mkdir -p "$RUNNER_TEMP/packages"
+          docker run --rm -v "$PWD:/src:ro" -v "$RUNNER_TEMP/packages:/out" archlinux:base-devel bash /src/packaging/release/build-arch.sh "$RELEASE_TAG"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: arch-x86_64
+          path: ${{ runner.temp }}/packages/*
+          if-no-files-found: error
+  appimage:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install Qt and packaging dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake pkg-config qt6-base-dev qmake6 qt6-wayland qt6-image-formats-plugins libhidapi-dev libfuse2 curl file desktop-file-utils patchelf
+      - name: Build AppImage
+        env:
+          LINUXDEPLOY_SHA256: ${{ vars.LINUXDEPLOY_SHA256 }}
+          LINUXDEPLOY_QT_SHA256: ${{ vars.LINUXDEPLOY_QT_SHA256 }}
+        run: bash packaging/release/build.sh appimage ubuntu-22.04 "$RELEASE_TAG" "$RUNNER_TEMP/packages"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: appimage-x86_64
+          path: ${{ runner.temp }}/packages/*
+          if-no-files-found: error
