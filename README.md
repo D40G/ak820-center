@@ -1,149 +1,242 @@
-<div align="center">
+# AK820 Center Experimental
 
-# AK820 Center
+**An enhanced native Linux configuration utility for the AJAZZ AK820 Pro.**
 
-**Native Linux configuration app for the AJAZZ AK820 Pro keyboard.**
+![Platform](https://img.shields.io/badge/Platform-Linux-blue)
+![Language](https://img.shields.io/badge/Language-C%2B%2B17-blue)
+![Framework](https://img.shields.io/badge/Framework-Qt6-green)
+![License](https://img.shields.io/badge/License-MIT-yellow)
+![Status](https://img.shields.io/badge/Status-Experimental-orange)
 
-Lighting · Key remapping · Per-key RGB · Macros · TFT screen
+## About
 
-*Reverse-engineered from the official Windows driver — no vendor software required.*
+Original AK820 Center by [Twyx22](https://github.com/Twyx22/ak820-center).
 
-![Platform](https://img.shields.io/badge/platform-Linux-blue)
-![Connection](https://img.shields.io/badge/connection-USB%20wired%20only-critical)
-![Built with](https://img.shields.io/badge/built%20with-Qt%206%20%2B%20hidapi-green)
-![License](https://img.shields.io/badge/license-MIT-orange)
-![Status](https://img.shields.io/badge/hardware-tested-success)
+This Experimental fork focuses on correcting HID protocol implementations, expanding keyboard configuration capabilities, improving reliability, and achieving feature parity with the official AJAZZ Windows software through reverse engineering.
 
-> [!IMPORTANT]
-> **USB (wired) only.** The keyboard must be connected with the USB-C cable.
-> The 2.4 GHz dongle and Bluetooth are **not supported** — the control
-> protocol targets the wired vendor interface (`0xFF13`).
+## What's new in this fork
 
-</div>
+### Power Management
 
----
+- Fixed broken automatic standby functionality.
+- Corrected sleep timeout packet offsets.
+- Restored the missing HID configuration header.
+- Added sleep timeout validation.
+- Replaced continuous battery polling with manual refresh.
 
-## Features
+### Advanced Keyboard Settings
 
-| Tab | What it does |
+- Alt+Tab lock.
+- Alt+F4 lock.
+- Windows key lock.
+- Fn switch configuration.
+- Five keyboard response-time settings.
+- Response-time labels displayed in approximate milliseconds:
+  - 2–3 ms
+  - 5–6 ms
+  - 8–9 ms
+  - 13–14 ms
+  - 17–18 ms
+
+### Rebuilt Macro System
+
+The original macro implementation has been substantially rewritten using the official Windows software as a protocol reference.
+
+- Corrected macro memory layout.
+- Corrected macro block headers.
+- Keyboard press and release actions.
+- Mouse press and release actions.
+- Separate delay events.
+- Configurable macro repeat counts.
+- Corrected packet counts and padding.
+- Restored missing packet terminators.
+- Dedicated macro upload transaction.
+- Automatic macro uploading when writing assigned key layers.
+- Improved macro deletion and assignment handling.
+- Macro memory bounds validation.
+
+### Key Remapping
+
+- Improved key assignment handling.
+- Corrected disabled-key encoding.
+- Improved modifier combinations.
+- Keyboard and mouse action assignments.
+- Base and Fn layer configuration.
+
+### Wireless Protocol Research
+
+- Reconstructed wireless configuration packet layouts.
+- Corrected wireless checksum placement.
+- Added experimental wireless packet encoding.
+- Added wireless response validation.
+- Added experimental wireless CLI functionality.
+
+Wireless configuration is still under development.
+
+### Additional Improvements
+
+- Shared HID protocol encoders.
+- Improved CLI argument validation.
+- Improved error handling.
+- Fixed Qt keyword collision in the macro encoder.
+- Local Arch Linux package building.
+- Expanded protocol documentation.
+- Automated regression tests.
+
+## Feature Status
+
+| Feature | Status |
 |---|---|
-| **Lighting** | All 20 onboard effects (Static, Spectrum, Rainbow Wave, Explode…), fixed/rainbow/reversed color modes, brightness, speed, direction |
-| **Keys** | Remap every key on the **base** and **Fn** layers: default, disabled, keyboard + modifiers, multimedia, mouse actions, macros |
-| **Custom RGB** | Paint each of the 144 LEDs individually, read/write the color bank stored in the keyboard |
-| **Macros** | Up to 100 onboard macros (key press/release, mouse, pauses), written to the keyboard's 3 KB macro memory |
-| **TFT Screen** | Upload GIFs/images to the 0.85" 128×128 color screen (RGB565, per-frame delays, 3 slots) |
-| **Settings** | Auto-sleep timer (never/1/5/30 min), clock sync, battery level |
+| Wired USB configuration | Supported |
+| RGB lighting | Inherited from upstream |
+| Per-key RGB | Inherited from upstream |
+| TFT image and GIF uploads | Inherited from upstream |
+| Automatic standby | Hardware verified |
+| Macro playback | Hardware verified |
+| Advanced keyboard settings | Implemented, testing ongoing |
+| Response-time adjustment | Implemented, testing ongoing |
+| Improved key remapping | Implemented, testing ongoing |
+| Battery monitoring | Manual refresh |
+| 2.4 GHz wireless configuration | Experimental |
+| Bluetooth configuration | Planned |
+| Music-reactive lighting | Planned |
+| Automatic macro recording | Planned |
+| Windows profile compatibility | Planned |
+| Advanced TFT editor | Planned |
+| Complete Windows feature parity | In development |
 
-State is stored client-side in `~/.config/ak820-center/state.json` — exactly like the official driver keeps its `config.xml`, since the keyboard itself does not expose keymap/macro reads.
+## Installation
 
-## Screenshots
+### Arch Linux / CachyOS
 
-| Lighting | Keys |
-|---|---|
-| ![Lighting](docs/img/lighting.png) | ![Keys](docs/img/keys.png) |
-
-| Custom RGB | Macros |
-|---|---|
-| ![Custom RGB](docs/img/custom-rgb.png) | ![Macros](docs/img/macros.png) |
-
-| TFT Screen | Settings |
-|---|---|
-| ![TFT Screen](docs/img/tft.png) | ![Settings](docs/img/settings.png) |
-
-## Requirements
-
-- Linux (developed on Arch, works on any distro with Qt6)
-- Qt 6 (Widgets), hidapi, CMake, GCC/Clang
-- **The keyboard connected wired (USB-C)** — 2.4 GHz dongle and Bluetooth
-  are not supported (see the note above).
-
-## Build
+Install the required dependencies:
 
 ```bash
-# Arch
-sudo pacman -S --needed qt6-base hidapi cmake gcc
+sudo pacman -S --needed base-devel git cmake gcc qt6-base hidapi
+```
 
+Clone the experimental branch:
+
+```bash
+git clone -b experimental https://github.com/D40G/ak820-center.git
+cd ak820-center
+```
+
+Run the regression tests:
+
+```bash
+bash tests/run-offline.sh
+```
+
+Build and install the local package:
+
+```bash
+cd packaging/local
+makepkg -si
+```
+
+Launch the application:
+
+```bash
+ak820-center
+```
+
+### Building manually
+
+From the project root:
+
+```bash
 cmake -S app -B app/build -DCMAKE_BUILD_TYPE=Release
-cmake --build app/build -j$(nproc)
+cmake --build app/build --parallel
 ```
 
-## Install
+Run the compiled application:
 
 ```bash
-sudo install -Dm755 app/build/ak820-center /usr/local/bin/ak820-center
-sudo install -Dm644 resources/rgb-keyboard.xml /usr/share/ak820-center/rgb-keyboard.xml
-sudo install -Dm644 packaging/icon.png /usr/share/ak820-center/icon.png
-sudo install -Dm644 packaging/ak820-center.desktop /usr/share/applications/
+./app/build/ak820-center
 ```
 
-**udev permissions** (required to open the HID interfaces):
+Device access may require the included udev rules. Review the device permissions before installing them. Running the graphical application as root is not recommended.
+
+## Testing
+
+Automated regression tests cover:
+
+- All four standby timeout values.
+- HID report-ID alignment.
+- 384 keyboard settings combinations.
+- Wireless checksum construction.
+- Invalid input rejection.
+- C++ protocol encoding.
+- Macro block headers.
+- Macro keyboard and mouse actions.
+- Macro delays.
+- Packet alignment and padding.
+- Macro packet terminators.
+- Memory limits.
+
+Run all offline tests with:
 
 ```bash
-sudo cp packaging/99-ajazz-ak820pro.rules /etc/udev/rules.d/
-sudo udevadm control --reload-rules && sudo udevadm trigger
+bash tests/run-offline.sh
 ```
 
-Then re-login (or add yourself to the `input` group) so the rule applies.
+Offline tests do not require a connected keyboard.
 
-### Arch package
+Standby and macro playback have been successfully tested on physical AJAZZ AK820 Pro hardware running CachyOS.
 
-```bash
-cd packaging && makepkg -si
-```
+## Reverse Engineering
 
-Prebuilt package (no AUR account needed): download
-`ak820-center-<ver>-x86_64.pkg.tar.zst` from the
-[releases](https://github.com/Twyx22/ak820-center/releases), then
-`sudo pacman -U ak820-center-<ver>-x86_64.pkg.tar.zst`.
+This fork uses the official AJAZZ AK820 Pro Windows software V1.0.0.5 as a reference for reconstructing keyboard communication protocols.
 
-## CLI tool
+Additional reverse-engineering documentation is available in:
 
-A small standalone test tool is included (`tools/ak820ctl.c`):
+- `PROTOCOL.md`
+- `PARITY-STATUS.md`
+- `SLEEP-FIX.md`
+- `docs/reverse-engineering/`
 
-```bash
-gcc -O2 -Wall -o ak820ctl tools/ak820ctl.c -lhidapi-hidraw
+The long-term objective is to reproduce the functionality of the official Windows software through a native Linux implementation without requiring Wine or a Windows installation.
 
-ak820ctl probe                    # enumerate HID interfaces
-ak820ctl battery                  # battery level
-ak820ctl clock                    # sync keyboard clock
-ak820ctl sleep 2                  # 5-minute auto-sleep
-ak820ctl light 1 ff0000 5 0 0 0   # mode 1 (static), red, full brightness
-ak820ctl tfttest 1                # upload a red/blue test animation to the TFT
-```
+## Roadmap
 
-## How it was made
-
-This app is a full reverse-engineering of the official AJAZZ AK820 Pro Windows
-driver (`DeviceDriver.exe` V1.0.0.5). The binary was decompiled with Ghidra to
-recover the complete vendor HID protocol:
-
-- 65-byte feature reports on the `0xFF13` control interface
-- Transaction framing `START (04 18) → command → data → COMMIT (04 02) → FINISH (04 F0)`
-- Keymap banks (`04 11` / `04 27`), custom RGB bank (`04 23`, read via `04 F5`),
-  macro storage (`04 19` / `04 15`), TFT upload (`04 72` + 4096-byte chunks on `0xFF68`)
-
-The full wire protocol, verified against the real hardware, is documented in
-**[PROTOCOL.md](PROTOCOL.md)**.
-
-> [!NOTE]
-> Your keyboard may be a "family A" (web-output firmware) or "family B"
-> (feature-report firmware) variant. This app targets the **family B**
-> protocol, hardware-tested on `0C45:8009` with product name "AK820".
-> A quick check: if `ak820ctl probe` shows a `0xFF13` interface, you're good.
-
-## Credits
-
-- [wsclx/ak820pro-modder](https://github.com/wsclx/ak820pro-modder) — protocol research on both firmware families
-- [MemerGamer/AjazzAk820ProUnofficialWebdriver](https://github.com/MemerGamer/AjazzAk820ProUnofficialWebdriver) — WebHID configurator
-- gohv/EPOMAKER-Ajazz-AK820-Pro, gusleig/ajazz-ak820-pro-mac, vespovios — legacy packet fixtures
+- [x] Fix automatic standby.
+- [x] Rebuild macro encoding and upload functionality.
+- [x] Verify physical macro playback.
+- [x] Add advanced keyboard settings.
+- [x] Add response-time configuration.
+- [x] Add regression tests.
+- [x] Add local Arch Linux packaging.
+- [ ] Complete wireless configuration support.
+- [ ] Investigate Bluetooth configuration.
+- [ ] Implement automatic macro recording.
+- [ ] Implement music-reactive RGB lighting.
+- [ ] Implement Windows profile compatibility.
+- [ ] Expand TFT editing capabilities.
+- [ ] Implement comprehensive configuration readback.
+- [ ] Verify compatibility across firmware revisions.
+- [ ] Achieve complete Windows software feature parity wherever technically possible.
 
 ## Disclaimer
 
-This project is not affiliated with or endorsed by AJAZZ. It was built by
-reverse-engineering the official driver for interoperability. Everything is
-sent at your own risk — the app only uses configuration commands observed in
-the vendor software and never touches the ISP/bootloader mode.
+This project is experimental. Some reconstructed HID commands and configuration fields require further hardware validation.
+
+Back up important keyboard profiles before testing experimental features.
+
+This is an independent community-developed project and is not affiliated with or endorsed by AJAZZ.
+
+## Credits
+
+**Original developer:** [Twyx22](https://github.com/Twyx22)
+
+**Original repository:** https://github.com/Twyx22/ak820-center
+
+**Experimental fork maintainer:** [D40G](https://github.com/D40G)
+
+The original developer's work established the foundation for native Linux configuration of the AJAZZ AK820 Pro. This fork builds upon that work through additional reverse engineering, protocol corrections, new functionality, and regression testing.
 
 ## License
 
-[MIT](LICENSE)
+MIT License.
+
+Original copyright and license notices are retained. See [LICENSE](LICENSE) for details.
