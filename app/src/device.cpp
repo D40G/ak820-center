@@ -83,7 +83,7 @@ bool Device::connectKeyboard() {
     return ok;
 }
 
-bool Device::exchange(Packet &pkt) {
+bool Device::exchange(Packet &pkt, bool readReply) {
     if (!m_dev) {
         m_error = QStringLiteral("not connected");
         return false;
@@ -96,6 +96,7 @@ bool Device::exchange(Packet &pkt) {
         m_error = QString::fromWCharArray(hid_error((hid_device *)m_dev));
         return false;
     }
+    if (!readReply) return true;
     QThread::msleep(READ_DELAY_MS);
     int n = hid_get_feature_report((hid_device *)m_dev, resp, 65);
     if (n < 0) {
@@ -214,6 +215,15 @@ bool Device::setLighting(const LightingConfig &cfg) {
     return writeSetting(CMD_LED_EFFECT, 0, 1, &d);
 }
 
+bool Device::setKeyboardSettings(const ak820_settings &settings) {
+    Packet d;
+    if (!ak820_build_settings_packet(d.data(), &settings)) {
+        m_error = QStringLiteral("Invalid keyboard settings");
+        return false;
+    }
+    return writeSetting(CMD_SLEEP, 1, 1, &d);
+}
+
 bool Device::setSleep(int code) {
     Packet d;
     if (!ak820_build_sleep_packet(d.data(), code)) {
@@ -322,46 +332,45 @@ bool Device::readCustomRgb(std::array<uint8_t, LED_COUNT * 3> &rgb) {
     return true;
 }
 
-bool Device::openMacroSession() {
+bool Device::writeMacroPayload(const QVector<uint8_t> &payload) {
     QMutexLocker lock(&m_mutex);
+    const int len = int(payload.size());
+    if (len < 512 || len > 0xE00 || len % PACKET_LEN ||
+        payload[len-2] != 0xAA || payload[len-1] != 0x55) {
+        m_error = QStringLiteral("Invalid macro image length or terminator");
+        return false;
+    }
     if (!connectLocked()) return false;
-    if (!startSession(1)) { finishSession(1); return false; }
+    // Vendor macro routine 0x42D6F0: 19 -> 15 -> raw feature writes -> 02.
+    // No generic START/FINISH on this specific path.
     Packet p;
     ctrlPkt(p, CMD_MACRO_OPEN, 0, 0);
-    if (!exchange(p)) { finishSession(1); return false; }
+    if (!exchange(p)) return false;
     if (!ackOk(p, CMD_MACRO_OPEN)) {
-        m_error = QStringLiteral("Macro session rejected (status %1)").arg(p[3], 2, 16, QChar('0'));
-        finishSession(1);
+        m_error = QStringLiteral("Macro OPEN rejected (status %1)").arg(p[3], 2, 16, QChar('0'));
         return false;
     }
-    return true;
-}
-
-bool Device::writeMacroPayload(const QVector<uint8_t> &payload, int blockCount) {
-    QMutexLocker lock(&m_mutex);
-    if (!connectLocked()) return false;
-    Packet p;
-    ctrlPkt(p, CMD_MACRO_LEN, 0, (uint16_t)(blockCount + 1));
-    if (!exchange(p)) { finishSession(1); return false; }
-    /* AA 55 trailer expected by the firmware after the payload (FUN_0042d6f0) */
-    QVector<uint8_t> buf = payload;
-    int padded = ((buf.size() + PACKET_LEN - 1) / PACKET_LEN) * PACKET_LEN;
-    buf.resize(padded);
-    int tail = padded + 2;
-    buf.resize(tail);
-    buf[padded] = 0xAA; buf[padded + 1] = 0x55;
-    if (!sendMulti(buf.data(), tail)) { finishSession(1); return false; }
+    ctrlPkt(p, CMD_MACRO_LEN, 0, uint16_t(len / PACKET_LEN));
+    if (!exchange(p)) return false;
+    if (!ackOk(p, CMD_MACRO_LEN)) {
+        m_error = QStringLiteral("Macro LENGTH rejected (status %1)").arg(p[3], 2, 16, QChar('0'));
+        return false;
+    }
     QThread::msleep(30);
-    Packet c;
-    ctrlPkt(c, CMD_COMMIT, 0, 0);
-    if (!exchange(c)) { finishSession(1); return false; }
-    if (!ackOk(c, CMD_COMMIT)) {
-        m_error = QStringLiteral("Macro COMMIT rejected (status %1)").arg(c[3], 2, 16, QChar('0'));
-        finishSession(1);
-        return false;
+    for (int off = 0; off < len; off += PACKET_LEN) {
+        Packet data;
+        memcpy(data.data(), payload.constData() + off, PACKET_LEN);
+        bool sent = false;
+        for (int retry = 0; retry < 10 && !sent; ++retry)
+            sent = exchange(data, false);
+        if (!sent) {
+            m_error = QStringLiteral("Macro packet %1 failed: %2").arg(off / PACKET_LEN + 1).arg(m_error);
+            return false; // Never commit a partial image.
+        }
+        QThread::msleep(CMD_DELAY_MS);
     }
-    if (!finishSession(1)) return false;
-    return true;
+    QThread::msleep(30);
+    return commit();
 }
 
 bool Device::tftBegin(int slot, int chunkCount) {

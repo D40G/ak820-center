@@ -1,5 +1,6 @@
 #include "appstate.h"
 #include "keycodes.h"
+#include "../../common/macro_packet.h"
 
 #include <QDir>
 #include <QFile>
@@ -7,6 +8,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QStandardPaths>
+#include <utility>
 
 namespace ak820 {
 
@@ -107,34 +109,18 @@ bool AppState::saveState() const {
 }
 
 QVector<uint8_t> AppState::encodeMacroPayload(bool *ok) const {
-    /* Legacy layout: 400-byte index (100 slots × u16 LE offset, 0 = empty),
-       blocks from offset 400: [u16 len(actions*2), 0,0] then 4-byte actions. */
-    QVector<uint8_t> out(400, 0);
-    int off = 400;
-    *ok = true;
-    for (int i = 0; i < macros.size() && i < 100; i++) {
-        const Macro &m = macros[i];
-        if (m.actions.isEmpty()) continue;
-        out[i * 4] = (uint8_t)(off & 0xff);
-        out[i * 4 + 1] = (uint8_t)(off >> 8);
-        int byteLen = 4 + m.actions.size() * 4;
-        out.resize(off + byteLen);
-        out[off] = (uint8_t)((m.actions.size() * 2) & 0xff);
-        out[off + 1] = (uint8_t)((m.actions.size() * 2) >> 8);
-        out[off + 2] = 0;
-        out[off + 3] = 0;
-        int p = off + 4;
-        for (const MacroAction &a : m.actions) {
-            out[p] = (uint8_t)(a.delayMs & 0xff);
-            out[p + 1] = (uint8_t)(a.delayMs >> 8);
-            out[p + 2] = a.key;
-            out[p + 3] = a.flags;
-            p += 4;
-        }
-        off += byteLen;
-        if (off > 3072) { *ok = false; return out; } /* budget firmware 3072 o */
+    std::vector<macro_protocol::Sequence> sequences;
+    if (macros.size() > int(macro_protocol::macroSlotCount)) { *ok = false; return {}; }
+    for (const auto &m : macros) {
+        if (m.actions.size() > int(macro_protocol::capacity / 4)) { *ok = false; return {}; }
+        macro_protocol::Sequence seq;
+        for (const auto &a : m.actions) seq.push_back({a.delayMs, a.key, a.flags});
+        sequences.push_back(std::move(seq));
     }
-    return out;
+    std::vector<uint8_t> bytes;
+    *ok = macro_protocol::encode(sequences, bytes);
+    if (!*ok) return {};
+    return QVector<uint8_t>(bytes.begin(), bytes.end());
 }
 
 QString AppState::actionLabel(const KeyAction &a) {

@@ -6,6 +6,7 @@
 #include "device.h"
 #include <QWidget>
 #include <QComboBox>
+#include <QCheckBox>
 #include <QPushButton>
 #include <QLabel>
 
@@ -24,6 +25,11 @@ private slots:
 
 private:
     QComboBox *m_sleep = nullptr;
+    QComboBox *m_fn = nullptr;
+    QComboBox *m_response = nullptr;
+    QCheckBox *m_altTab = nullptr;
+    QCheckBox *m_altF4 = nullptr;
+    QCheckBox *m_win = nullptr;
     QPushButton *m_sleepBtn = nullptr;
     QPushButton *m_clockBtn = nullptr;
     QLabel *m_batt = nullptr;

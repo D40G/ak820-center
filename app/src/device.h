@@ -10,6 +10,7 @@
 #include <QMutex>
 #include <array>
 #include <cstdint>
+#include "../../common/settings_packet.h"
 
 namespace ak820 {
 
@@ -70,13 +71,13 @@ public:
                       const Packet *data = nullptr);
     /* High-level operations. */
     bool setLighting(const LightingConfig &cfg);
+    bool setKeyboardSettings(const ak820_settings &settings);
     bool setSleep(int code);                       /* 0,1,2,3 = jamais,1,5,30 min */
     bool syncClock();                              /* system clock → keyboard */
     bool writeKeymapLayer(int layer, const std::array<KeyAction, LED_COUNT> &keySlots); /* 0=base 1=Fn */
     bool writeCustomRgb(const std::array<uint8_t, LED_COUNT * 3> &rgb);
     bool readCustomRgb(std::array<uint8_t, LED_COUNT * 3> &rgb);
-    bool openMacroSession();
-    bool writeMacroPayload(const QVector<uint8_t> &payload, int blockCount);
+    bool writeMacroPayload(const QVector<uint8_t> &payload);
     BatteryStatus battery();
 
     /* TFT screen: open the session (START flag 0 + cmd 0x72), then the 4096-B
@@ -94,7 +95,7 @@ private:
     ~Device() override;
 
     bool connectLocked();                 /* no lock — mutex already held */
-    bool exchange(Packet &pkt);           /* T1: 65-byte feature report */
+    bool exchange(Packet &pkt, bool readReply = true);           /* T1: 65-byte feature report */
     bool startSession(uint16_t flag, int attempts = 10);
     bool finishSession(uint16_t flag);
     bool commit();

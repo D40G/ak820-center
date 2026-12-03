@@ -13,7 +13,7 @@ namespace ak820 {
 MacroWidget::MacroWidget(QWidget *parent) : QWidget(parent) {
     m_list = new QListWidget;
     m_actions = new QTableWidget(0, 3);
-    m_actions->setHorizontalHeaderLabels({ "Delay (ms)", "Action", "Type" });
+    m_actions->setHorizontalHeaderLabels({ "Delay after (ms)", "Action", "Type" });
     m_actions->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
     m_actions->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_actions->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -24,14 +24,14 @@ MacroWidget::MacroWidget(QWidget *parent) : QWidget(parent) {
     m_send->setObjectName("accent");
     m_add = new QPushButton("Add action");
     m_delAct = new QPushButton("Remove action");
-    m_hint = new QLabel("Macros play from keys assigned in the Keys tab (assignment type: Macro).");
+    m_hint = new QLabel("Write macros first, then assign a key in Keys and write the selected layer. Add both key press and key release.");
     m_hint->setObjectName("hint");
     m_status = new QLabel;
 
     m_type = new QComboBox;
     m_type->addItem("Key press", 0xB0);
     m_type->addItem("Key release", 0x30);
-    m_type->addItem("Mouse click", 0x90);
+    m_type->addItem("Mouse press", 0x90);
     m_type->addItem("Mouse release", 0x10);
     m_type->addItem("Pause", 0x50);
 
@@ -42,8 +42,28 @@ MacroWidget::MacroWidget(QWidget *parent) : QWidget(parent) {
         m_key->addItem(hidKeyName(c), c);
 
     m_delay = new QSpinBox;
-    m_delay->setRange(0, 65535);
+    m_delay->setRange(10, 65535);
+    m_delay->setValue(50);
     m_delay->setSuffix(" ms");
+
+    auto updateActionType = [this] {
+        const int type = m_type->currentData().toInt();
+        m_key->clear();
+        if (type == 0x90 || type == 0x10) {
+            m_key->addItem("Left button", 1);
+            m_key->addItem("Right button", 2);
+            m_key->addItem("Middle button", 4);
+        } else if (type == 0x50) {
+            m_key->addItem("No key", 0);
+        } else {
+            for (int c = 0x04; c <= 0x73; ++c) m_key->addItem(hidKeyName(c), c);
+            for (int c = 0xE0; c <= 0xE7; ++c) m_key->addItem(hidKeyName(c), c);
+        }
+        m_key->setEnabled(type != 0x50);
+        m_delay->setMinimum(10);
+    };
+    connect(m_type, &QComboBox::currentIndexChanged, this, updateActionType);
+    updateActionType();
 
     auto *leftBox = new QGroupBox("Macros");
     auto *left = new QVBoxLayout(leftBox);
@@ -62,7 +82,7 @@ MacroWidget::MacroWidget(QWidget *parent) : QWidget(parent) {
     form->setSpacing(8);
     form->addRow("Type", m_type);
     form->addRow("Key / button", m_key);
-    form->addRow("Delay before", m_delay);
+    form->addRow("Delay after / pause", m_delay);
     auto *actBtns = new QHBoxLayout;
     actBtns->addWidget(m_add);
     actBtns->addWidget(m_delAct);
@@ -113,12 +133,12 @@ void MacroWidget::refreshActions() {
         m_actions->setItem(i, 0, new QTableWidgetItem(QString::number(acts[i].delayMs)));
         if ((acts[i].flags & 0x50) == 0x50)
             m_actions->setItem(i, 1, new QTableWidgetItem("pause"));
-        else if ((acts[i].flags & 0x10) == 0x10)
+        else if (acts[i].flags == 0x90 || acts[i].flags == 0x10)
             m_actions->setItem(i, 1, new QTableWidgetItem(QString("mouse 0x%1").arg(acts[i].key, 2, 16, QChar('0'))));
         else
             m_actions->setItem(i, 1, new QTableWidgetItem(hidKeyName(acts[i].key)));
         m_actions->setItem(i, 2, new QTableWidgetItem(
-            (acts[i].flags & 0x80) ? "press" : "release"));
+            acts[i].flags == 0x50 ? "delay" : (acts[i].flags & 0x80) ? "press" : "release"));
     }
 }
 
@@ -127,6 +147,7 @@ int MacroWidget::currentIndex() const {
 }
 
 void MacroWidget::newMacro() {
+    if (AppState::instance()->macros.size() >= 100) { m_status->setText("Maximum 100 macro slots."); return; }
     bool ok = false;
     QString name = QInputDialog::getText(this, "New macro", "Name:",
                                          QLineEdit::Normal,
@@ -145,6 +166,14 @@ void MacroWidget::deleteMacro() {
     if (idx < 0) return;
     auto &m = AppState::instance()->macros;
     m.removeAt(idx);
+    for (auto &layer : AppState::instance()->layer) {
+        for (auto &a : layer) {
+            if (a.page != 0x06) continue;
+            if (a.p1 == idx) a = KeyAction{};
+            else if (a.p1 > idx) --a.p1;
+        }
+    }
+    m_status->setText("Macro deleted locally. Rewrite macros and both key layers to update keyboard bindings.");
     AppState::instance()->saveState();
     refreshList();
     refreshActions();
@@ -182,18 +211,12 @@ void MacroWidget::sendMacros() {
     bool ok = false;
     QVector<uint8_t> payload = st->encodeMacroPayload(&ok);
     if (!ok) {
-        m_status->setText("Macro space exceeded (3072 bytes).");
+        m_status->setText("Invalid macro data or macro memory limit exceeded (3584-byte image).");
         m_status->setStyleSheet("color:#e07070;");
         return;
     }
     Device *d = Device::instance();
-    if (!d->openMacroSession()) {
-        m_status->setText(QString("Error: %1").arg(d->lastError()));
-        m_status->setStyleSheet("color:#e07070;");
-        return;
-    }
-    int blocks = (qMax(payload.size(), 400) + 63) / 64;
-    if (d->writeMacroPayload(payload, blocks)) {
+    if (d->writeMacroPayload(payload)) {
         m_status->setText(QString("Macros written (%1 bytes).").arg(payload.size()));
         m_status->setStyleSheet("color:#7ec97e;");
     } else {

@@ -1,0 +1,30 @@
+# Local development build only. Run from packaging/local as a normal user.
+pkgname=ak820-center
+pkgver=1.0.1
+pkgrel=4
+pkgdesc='Native AK820 Pro configuration utility (feature parity development snapshot)'
+arch=('x86_64')
+url='https://github.com/Twyx22/ak820-center'
+license=('MIT')
+depends=('qt6-base' 'hidapi')
+makedepends=('cmake' 'gcc')
+options=(!strip)
+source=()
+sha256sums=()
+build() {
+  cmake -S "$startdir/../../app" -B "$srcdir/build" -DCMAKE_BUILD_TYPE=Release
+  cmake --build "$srcdir/build" --parallel "$(nproc)"
+  gcc -std=gnu11 -O2 -Wall "$startdir/../../tools/ak820ctl.c" -o "$srcdir/ak820ctl" -lhidapi-hidraw
+}
+check() {
+  bash "$startdir/../../tests/run-offline.sh"
+}
+package() {
+  install -Dm755 "$srcdir/build/ak820-center" "$pkgdir/usr/bin/ak820-center"
+  install -Dm755 "$srcdir/ak820ctl" "$pkgdir/usr/bin/ak820ctl"
+  install -Dm644 "$startdir/../../resources/rgb-keyboard.xml" "$pkgdir/usr/share/$pkgname/rgb-keyboard.xml"
+  install -Dm644 "$startdir/../icon.png" "$pkgdir/usr/share/$pkgname/icon.png"
+  install -Dm644 "$startdir/../ak820-center.desktop" "$pkgdir/usr/share/applications/ak820-center.desktop"
+  install -Dm644 "$startdir/../99-ajazz-ak820pro.rules" "$pkgdir/usr/lib/udev/rules.d/99-ajazz-ak820pro.rules"
+  install -Dm644 "$startdir/../../LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

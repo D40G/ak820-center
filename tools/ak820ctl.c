@@ -263,6 +263,91 @@ static void build_sleep(unsigned char p[PKT], const void *ctx) {
     ak820_build_sleep_packet(p, *(const int *)ctx);
 }
 
+static void build_settings(unsigned char p[PKT], const void *ctx) {
+    ak820_build_settings_packet(p, (const ak820_settings *)ctx);
+}
+
+/* Experimental 2.4 GHz path: accept only the expected unnumbered
+ * 32-byte input/output descriptor on the FDFD vendor interface 3.
+ * Reject any descriptor with report IDs, stack operations, features, or
+ * nonmatching bit counts instead of trying unknown hardware.
+ */
+static int is_dongle_32_descriptor(const unsigned char *d, int n) {
+    unsigned size=0, count=0, in=0, out=0;
+    for (int i=0; i<n;) {
+        unsigned tag=d[i++];
+        if (tag == 0xfe) return 0;
+        unsigned bytes=tag&3u; if (bytes==3) bytes=4;
+        if (bytes>(unsigned)(n-i)) return 0;
+        unsigned v=0;
+        for (unsigned j=0; j<bytes; ++j) v|=(unsigned)d[i++]<<(8*j);
+        switch (tag & 0xfcu) {
+        case 0x74: size=v; break;
+        case 0x94: count=v; break;
+        case 0x84: case 0xa4: case 0xb4: case 0xb0: return 0;
+        case 0x80: case 0x90:
+            if (size>256 || count>256 || size*count>256) return 0;
+            if ((tag & 0xfcu)==0x80) in+=size*count; else out+=size*count;
+            if (in>256 || out>256) return 0;
+            break;
+        default: break;
+        }
+    }
+    return in==256 && out==256;
+}
+
+static int cmd_wireless_settings(const ak820_settings *s) {
+    unsigned char wire[33], descriptor[512], response[33];
+    if (!ak820_build_wireless_settings_report(wire, s)) return 2;
+    if (hid_init()<0) return 1;
+    struct hid_device_info *list=hid_enumerate(VID, 0xFDFD), *it;
+    hid_device *dev=NULL;
+    int matches=0;
+    for (it=list; it; it=it->next) {
+        if (it->usage_page!=USAGE_PAGE_DONGLE || it->interface_number!=3) continue;
+        ++matches;
+        if (!dev) dev=hid_open_path(it->path);
+    }
+    hid_free_enumeration(list);
+    int rc=1;
+    if (!dev || matches!=1) {
+        fprintf(stderr, "Expected exactly one accessible FDFD/FF60 interface 3. No settings written.\n");
+        goto done;
+    }
+    int dn=hid_get_report_descriptor(dev,descriptor,sizeof descriptor);
+    if (dn<=0 || !is_dongle_32_descriptor(descriptor,dn)) {
+        fprintf(stderr, "Unexpected HID descriptor; no settings written.\n");
+        goto done;
+    }
+    fprintf(stderr, "Experimental 2.4 GHz settings write. No automatic retry after an acknowledged write.\n");
+    dump("OUT report (includes report ID)",wire,sizeof wire);
+    /* Drain stale input; bounded to avoid getting stuck on an active device. */
+    for (int i=0; i<16; ++i) {
+        int n=hid_read_timeout(dev,response,sizeof response,0);
+        if (n<0) goto done;
+        if (!n) break;
+        if (i==15) { fprintf(stderr,"Input queue busy; no settings written.\n"); goto done; }
+    }
+    if (hid_write(dev,wire,sizeof wire)!=(int)sizeof wire) {
+        fprintf(stderr,"Write failed: %ls\n",hid_error(dev)); goto done;
+    }
+    msleep(5);
+    for (int i=0; i<20; ++i) {
+        int n=hid_read_timeout(dev,response,sizeof response,5);
+        if (n<0) { fprintf(stderr,"Read failed: %ls\n",hid_error(dev)); goto done; }
+        if (n>0) dump("IN report",response,n);
+        if (ak820_wireless_reply_matches(wire,response,n)) {
+            puts("Reply matched vendor echo; settings not read back or hardware verified.");
+            rc=0; goto done;
+        }
+        msleep(10);
+    }
+    fprintf(stderr,"No matching reply. Keyboard may be asleep, disconnected or incompatible. Settings may have changed.\n");
+done:
+    if (dev) hid_close(dev);
+    hid_exit(); return rc;
+}
+
 static void build_light(unsigned char p[PKT], const void *ctx) {
     const unsigned char *a = ctx; /* mode,r,g,b,bright,speed,dir,colorful */
     memset(p, 0, PKT);
@@ -391,6 +476,9 @@ static void usage(void) {
         "       ak820ctl battery\n"
         "       ak820ctl clock\n"
         "       ak820ctl sleep <0|1|2|3>            (0,1,5,30 min)\n"
+        "       ak820ctl settings <sleep 0..3> <fn 0..1> <response 0..5> <alt-tab 0..1> <alt-f4 0..1> <win 0..1>\n"
+        "       ak820ctl settings-wireless --experimental <sleep> <fn> <response> <alt-tab> <alt-f4> <win>\n"
+        "       ak820ctl settings-dump <sleep> <fn> <response> <alt-tab> <alt-f4> <win>  (offline only)\n"
         "       ak820ctl light <mode> <rrggbb> [bright 0-5] [speed 0-5] [dir 0-3] [colorful 0-2]\n"
         "       ak820ctl readrgb <1..9>\n"
         "       ak820ctl tfttest [slot 1..3]   (red/blue test frame on the screen)\n",
@@ -438,7 +526,35 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[1], "sleep") && argc > 2) {
         int code;
         if (!parse_int(argv[2], 10, 0, 3, &code)) { fprintf(stderr, "code veille: 0|1|2|3\n"); return 2; }
+        fprintf(stderr, "Legacy sleep writes default values for the other settings; use settings to choose all six.\n");
         return run_session(0x17, 1, 1, build_sleep, &code);
+    }
+    if (!strcmp(argv[1], "settings") || !strcmp(argv[1], "settings-dump") || !strcmp(argv[1], "settings-wireless")) {
+        ak820_settings s;
+        int wireless = !strcmp(argv[1], "settings-wireless");
+        int a = wireless ? 3 : 2;
+        if (argc != a+6 || (wireless && strcmp(argv[2], "--experimental")) ||
+            !parse_int(argv[a], 10, 0, 3, &s.sleep) ||
+            !parse_int(argv[a+1], 10, 0, 1, &s.fn_switch) ||
+            !parse_int(argv[a+2], 10, 0, 5, &s.response) ||
+            !parse_int(argv[a+3], 10, 0, 1, &s.disable_alt_tab) ||
+            !parse_int(argv[a+4], 10, 0, 1, &s.disable_alt_f4) ||
+            !parse_int(argv[a+5], 10, 0, 1, &s.disable_win)) {
+            usage(); return 2;
+        }
+        if (!strcmp(argv[1], "settings-dump")) {
+            uint8_t wired[PKT], wireless[65], wire[33];
+            ak820_build_settings_packet(wired, &s);
+            ak820_build_wireless_settings_draft(wireless, &s);
+            dump("Wired payload (no report ID)", wired, PKT);
+            dump("Wireless pre-transport draft (NOT for sending)", wireless, 65);
+            ak820_build_wireless_settings_report(wire, &s);
+            dump("Wireless 33-byte output report (experimental)", wire, 33);
+            return 0;
+        }
+        if (wireless) return cmd_wireless_settings(&s);
+        fprintf(stderr, "Writing all six settings; no readback available.\n");
+        return run_session(0x17, 1, 1, build_settings, &s);
     }
     if (!strcmp(argv[1], "light") && argc > 3) {
         unsigned char a[8];
@@ -447,7 +563,7 @@ int main(int argc, char **argv) {
         if (ok && argc > 4) ok = parse_int(argv[4], 10, 0, 5, &bright);
         if (ok && argc > 5) ok = parse_int(argv[5], 10, 0, 5, &speed);
         if (ok && argc > 6) ok = parse_int(argv[6], 10, 0, 3, &dir);
-        if (ok && argc > 7) ok = parse_int(argv[7], 10, 0, 1, &rain);
+        if (ok && argc > 7) ok = parse_int(argv[7], 10, 0, 2, &rain);
         if (!ok) { fprintf(stderr, "arguments light invalides\n"); return 2; }
         a[0] = (unsigned char)mode;
         a[1] = (unsigned char)r;

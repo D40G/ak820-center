@@ -1,0 +1,80 @@
+call_site_va	target_va	target_role
+0x004140B5	0x0044EED0	T1 feature report transaction
+0x004140D7	0x0044EED0	T1 feature report transaction
+0x00414258	0x0044EED0	T1 feature report transaction
+0x00414282	0x0044EED0	T1 feature report transaction
+0x0041447C	0x0044F5F0	T2 checksummed output exchange
+0x0041847B	0x0044EED0	T1 feature report transaction
+0x004184AC	0x0044EED0	T1 feature report transaction
+0x00418B7A	0x0044EED0	T1 feature report transaction
+0x00418BFA	0x0044EED0	T1 feature report transaction
+0x00418C6A	0x0044EED0	T1 feature report transaction
+0x00418F96	0x0044F5F0	T2 checksummed output exchange
+0x004190FB	0x0044F5F0	T2 checksummed output exchange
+0x00422F22	0x0044EED0	T1 feature report transaction
+0x00422FBF	0x0044EED0	T1 feature report transaction
+0x0042318B	0x0044EED0	T1 feature report transaction
+0x00423761	0x0044F5F0	T2 checksummed output exchange
+0x00423836	0x0044F5F0	T2 checksummed output exchange
+0x00423978	0x0044EED0	T1 feature report transaction
+0x004239A6	0x0044EED0	T1 feature report transaction
+0x00423A2D	0x0044EED0	T1 feature report transaction
+0x00423A57	0x0044EED0	T1 feature report transaction
+0x00423B07	0x0044F5F0	T2 checksummed output exchange
+0x0042B09A	0x0044EED0	T1 feature report transaction
+0x0042B184	0x0044EED0	T1 feature report transaction
+0x0042B1A2	0x0044EED0	T1 feature report transaction
+0x0042B20A	0x0044EED0	T1 feature report transaction
+0x0042B234	0x0044EED0	T1 feature report transaction
+0x0042B25E	0x0044EED0	T1 feature report transaction
+0x0042B367	0x0044F5F0	T2 checksummed output exchange
+0x0042D770	0x0044EED0	T1 feature report transaction
+0x0042DBEA	0x0044EED0	T1 feature report transaction
+0x0042DC0A	0x0044EED0	T1 feature report transaction
+0x0042DC38	0x0044EED0	T1 feature report transaction
+0x0042E21F	0x0044F5F0	T2 checksummed output exchange
+0x00432DC0	0x0044F5F0	T2 checksummed output exchange
+0x004340C8	0x0044EED0	T1 feature report transaction
+0x004340E6	0x0044EED0	T1 feature report transaction
+0x00434119	0x0044EED0	T1 feature report transaction
+0x00434143	0x0044EED0	T1 feature report transaction
+0x0043416D	0x0044EED0	T1 feature report transaction
+0x004346BA	0x0044F5F0	T2 checksummed output exchange
+0x00434A2C	0x0044F5F0	T2 checksummed output exchange
+0x004351C1	0x0044F5F0	T2 checksummed output exchange
+0x004352B6	0x00451300	HID input read
+0x00435935	0x0044F5F0	T2 checksummed output exchange
+0x0044B938	0x0044EED0	T1 feature report transaction
+0x0044B956	0x0044EED0	T1 feature report transaction
+0x0044B99A	0x0044EED0	T1 feature report transaction
+0x0044B9C4	0x0044EED0	T1 feature report transaction
+0x0044B9EE	0x0044EED0	T1 feature report transaction
+0x0044BA95	0x0044EED0	T1 feature report transaction
+0x0044BAC6	0x0044EED0	T1 feature report transaction
+0x0044BD5B	0x0044EED0	T1 feature report transaction
+0x0044BDD7	0x0044EED0	T1 feature report transaction
+0x0044BE43	0x0044EED0	T1 feature report transaction
+0x0044BF20	0x0044F5F0	T2 checksummed output exchange
+0x0044C1AB	0x0044F5F0	T2 checksummed output exchange
+0x0044C28D	0x0044F5F0	T2 checksummed output exchange
+0x0044EF76	0x00451440	HID feature write
+0x0044EFBC	0x004514E0	HID feature read
+0x0044F034	0x00451440	HID feature write
+0x0044F065	0x00451440	HID feature write
+0x0044F166	0x00451440	HID feature write
+0x0044F1A3	0x004514E0	HID feature read
+0x0044F1D6	0x00451440	HID feature write
+0x0044F20F	0x004514E0	HID feature read
+0x0044F279	0x00451440	HID feature write
+0x0044F358	0x00451220	HID output write
+0x0044F376	0x00451300	HID input read
+0x0044F44D	0x00451440	HID feature write
+0x0044F488	0x004514E0	HID feature read
+0x0044F4CF	0x004514E0	HID feature read
+0x0044F546	0x004514E0	HID feature read
+0x0044F69A	0x00451220	HID output write
+0x0044F6DD	0x00451220	HID output write
+0x0044F720	0x00451300	HID input read
+0x0044F84E	0x00451220	HID output write
+0x0044F897	0x00451220	HID output write
+0x0044F8E5	0x00451300	HID input read

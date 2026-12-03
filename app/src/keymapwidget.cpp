@@ -3,6 +3,8 @@
 #include "layout.h"
 
 #include <QComboBox>
+#include <QCheckBox>
+#include <QSpinBox>
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QGroupBox>
@@ -35,15 +37,20 @@ ActionDialog::ActionDialog(const KeyAction &current, int macroCount, QWidget *pa
     for (int c = 0xE0; c <= 0xE7; c++)
         key->addItem(hidKeyName(c), c);
 
-    auto *mod = new QComboBox;
-    const struct { uint8_t bit; const char *n; } mods[] = {
-        { 0x01, "Ctrl" }, { 0x02, "Shift" }, { 0x04, "Alt" }, { 0x08, "Win" },
-        { 0x10, "Right Ctrl" }, { 0x20, "Right Shift" },
-        { 0x40, "Right Alt" }, { 0x80, "Right Win" },
-    };
-    mod->addItem("None", 0);
-    for (const auto &m : mods)
-        mod->addItem(QString::fromUtf8(m.n), m.bit);
+    auto *mod = new QWidget;
+    auto *modLay = new QHBoxLayout(mod);
+    modLay->setContentsMargins(0, 0, 0, 0);
+    const char *modNames[] = {"Ctrl", "Shift", "Alt", "Win", "R Ctrl", "R Shift", "R Alt", "R Win"};
+    for (int i = 0; i < 8; ++i) {
+        auto *check = new QCheckBox(modNames[i], mod);
+        check->setObjectName(QString("modifier%1").arg(i));
+        check->setChecked(current.page == 0x02 && (current.p1 & (1 << i)));
+        modLay->addWidget(check);
+    }
+    if (current.page == 0x02 && current.p2 == 0 && current.p1 != 0)
+        key->insertItem(0, "Modifiers only", 0);
+    else
+        key->addItem("Modifiers only", 0);
 
     auto *consumer = new QComboBox;
     const struct { uint8_t c; const char *n; } cons[] = {
@@ -73,33 +80,54 @@ ActionDialog::ActionDialog(const KeyAction &current, int macroCount, QWidget *pa
     for (int i = 0; i < macros.size(); i++)
         macro->addItem(macros[i].name, i);
 
+    auto *macroTrigger = new QComboBox;
+    macroTrigger->addItem("Play once", 0);
+    macroTrigger->addItem("Play N times", 1);
+    macroTrigger->addItem("Loop (firmware behavior unverified)", 2);
+    auto *repeat = new QSpinBox;
+    repeat->setRange(1, 255);
+    repeat->setValue(current.page == 0x06 ? qMax(1, int(current.p3)) : 1);
+    if (current.page == 0x06) {
+        int idx = macroTrigger->findData(current.p2);
+        if (idx >= 0) macroTrigger->setCurrentIndex(idx);
+    }
+    auto *macroPage = new QWidget;
+    auto *macroForm = new QFormLayout(macroPage);
+    macroForm->addRow("Macro", macro);
+    macroForm->addRow("Trigger", macroTrigger);
+    macroForm->addRow("Repeat count", repeat);
+    auto updateRepeat = [=] { repeat->setEnabled(macroTrigger->currentData().toInt() == 1); };
+    connect(macroTrigger, &QComboBox::currentIndexChanged, this, updateRepeat);
+    updateRepeat();
+
     auto *stack = new QStackedWidget;
     auto mkPage = [](QWidget *w) { auto *l = new QVBoxLayout; l->addWidget(w); l->addStretch(1);
                                    QWidget *p = new QWidget; p->setLayout(l); return p; };
-    stack->insertWidget(0x00, mkPage(new QLabel("The key keeps its factory function.")));
-    stack->insertWidget(0x02, mkPage(key));
-    stack->insertWidget(0x03, mkPage(consumer));
-    stack->insertWidget(0x01, mkPage(mouse));
-    stack->insertWidget(0x05, mkPage(new QLabel("The key will do nothing.")));
-    stack->insertWidget(0x06, mkPage(macro));
-
-    const int pageToStack[] = { 0, -1, 1, 2, -1, 3, 4, -1, 5 };
-    connect(type, &QComboBox::currentIndexChanged, this, [=](int idx) {
-        int page = type->itemData(idx).toInt();
-        if (page >= 0 && page < 9 && pageToStack[page] >= 0)
+    stack->addWidget(mkPage(new QLabel("The key keeps its factory function.")));
+    stack->addWidget(mkPage(mouse));
+    stack->addWidget(mkPage(key));
+    stack->addWidget(mkPage(consumer));
+    stack->addWidget(mkPage(new QLabel("The key will do nothing.")));
+    stack->addWidget(macroPage);
+    auto updateType = [=] {
+        int page = type->currentData().toInt();
+        const int pageToStack[] = {0, 1, 2, 3, -1, 4, 5};
+        if (page >= 0 && page <= 6 && pageToStack[page] >= 0)
             stack->setCurrentIndex(pageToStack[page]);
-    });
+        mod->setEnabled(page == 0x02);
+    };
+    connect(type, &QComboBox::currentIndexChanged, this, updateType);
 
     int cur = current.page;
     if (cur != 0x00 && cur != 0x01 && cur != 0x02 && cur != 0x03 && cur != 0x05 && cur != 0x06)
         cur = 0x00;
     int tIdx = type->findData(cur);
     type->setCurrentIndex(tIdx < 0 ? 0 : tIdx);
+    updateType();
 
     switch (current.page) {
     case 0x02:
-        key->setCurrentIndex(key->findData(current.p2));
-        mod->setCurrentIndex(mod->findData(current.p1));
+        if (key->findData(current.p2) >= 0) key->setCurrentIndex(key->findData(current.p2));
         break;
     case 0x03: consumer->setCurrentIndex(consumer->findData(current.p1)); break;
     case 0x01: mouse->setCurrentIndex(mouse->findData((current.p1 << 8) | current.p2)); break;
@@ -127,10 +155,14 @@ ActionDialog::ActionDialog(const KeyAction &current, int macroCount, QWidget *pa
         m_result.p1 = m_result.p2 = m_result.p3 = 0;
         switch (page) {
         case 0x02: {
-            int k = key->currentData().toInt(), m = mod->currentData().toInt();
+            int k = key->currentData().toInt(), m = 0;
+            for (int i=0; i<8; ++i) {
+                auto *check = mod->findChild<QCheckBox *>(QString("modifier%1").arg(i));
+                if (check && check->isChecked()) m |= 1 << i;
+            }
             if (k >= 0xE0) { /* bare modifier */
                 static const uint8_t conv[] = { 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80 };
-                m_result.p1 = conv[k - 0xE0];
+                m_result.p1 = uint8_t(m | conv[k - 0xE0]);
                 m_result.p2 = 0;
             } else {
                 m_result.p1 = (uint8_t)m;
@@ -145,10 +177,11 @@ ActionDialog::ActionDialog(const KeyAction &current, int macroCount, QWidget *pa
             m_result.p2 = (uint8_t)(v & 0xff);
             break;
         }
+        case 0x05: m_result.p1 = 0x03; break;
         case 0x06:
             m_result.p1 = (uint8_t)macro->currentData().toInt();
-            m_result.p2 = 0; /* play once */
-            m_result.p3 = 0;
+            m_result.p2 = (uint8_t)macroTrigger->currentData().toInt();
+            m_result.p3 = m_result.p2 == 1 ? (uint8_t)repeat->value() : 1;
             break;
         default: break;
         }
@@ -243,7 +276,26 @@ void KeymapWidget::keyClicked(int lightIndex) {
 }
 
 void KeymapWidget::applyLayer() {
-    if (Device::instance()->writeKeymapLayer(m_layer, AppState::instance()->layer[m_layer]))
+    auto *st = AppState::instance();
+    bool hasMacros = false;
+    for (const auto &a : st->layer[m_layer]) {
+        if (a.page != 0x06) continue;
+        if (a.p1 >= st->macros.size() || st->macros[a.p1].actions.isEmpty()) {
+            m_status->setText("Error: a key points to an empty or missing macro.");
+            return;
+        }
+        hasMacros = true;
+    }
+    if (hasMacros) {
+        bool ok = false;
+        const auto image = st->encodeMacroPayload(&ok);
+        if (!ok || !Device::instance()->writeMacroPayload(image)) {
+            m_status->setText(ok ? QString("Macro upload failed: %1").arg(Device::instance()->lastError())
+                                 : QString("Invalid macro data or memory limit exceeded."));
+            return;
+        }
+    }
+    if (Device::instance()->writeKeymapLayer(m_layer, st->layer[m_layer]))
         m_status->setText(QString("Layer %1 written.").arg(m_layer == 0 ? "base" : "Fn"));
     else
         m_status->setText(QString("Error: %1").arg(Device::instance()->lastError()));

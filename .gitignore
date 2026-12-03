@@ -12,6 +12,10 @@
 !/packaging/
 !/resources/
 !/docs/
+!/common/
+!/tests/
+!/SLEEP-FIX.md
+!/PARITY-STATUS.md
 
 # build artifacts
 app/build/
@@ -27,3 +31,8 @@ tools/dongletest
 # local metadata
 .mimosa/
 .v2c/
+
+# Local package outputs
+packaging/local/src/
+packaging/local/pkg/
+packaging/local/*.pkg.tar.*

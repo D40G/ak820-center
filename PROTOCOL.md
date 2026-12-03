@@ -12,7 +12,7 @@ config via interface MI_03), `7140` (ISP — never touch).
 
 > **Wired USB only.** Everything below targets the wired vendor interface.
 > The 2.4G dongle exposes different interfaces (`0xFF60`, output/input
-> reports, no feature reports) and is not covered by this spec yet.
+> reports, no feature reports) and is only partially covered by the new experimental settings path.
 
 ## Transports
 
@@ -24,11 +24,17 @@ config via interface MI_03), `7140` (ISP — never touch).
 - Multi-packet writes: len ≥ 0x42 → sends `len>>6` packets of 64 bytes,
   10 retries per packet on failure (FUN_0044eed0).
 
-### T2 — 33-byte feature reports with checksum (single-key ops)
-- Same report-ID 0, total size `0x21`. The byte sum of the prepared 65-byte
-  buffer is written to **byte 8** (checksum) — FUN_0044f5f0.
-- Response validated by bytes 1..3 matching the request; 20 retries,
-  10 ms sleep between.
+### T2 — 33-byte output reports with checksum (wireless)
+- The vendor routine at `0x44F5F0` sums the caller-specified buffer length
+  (65 for the settings routine), stores the low byte at **wire offset 32**
+  (`0x44F66B`), and passes 33 bytes to the output routine at `0x451220`.
+  Offset 0 is the report ID. Do not prepend another report ID.
+- Windows output transport is `WriteFile`, not a HID feature report.
+- The vendor reads a 33-byte reply and checks request offsets 1..3 against
+  returned bytes 0..2 in its read helper's payload buffer. This verifies an echo,
+  not persistence of settings. See `docs/reverse-engineering/settings.md`.
+- The native CLI has a separate experimental settings command only; other T2
+  commands remain unimplemented or not verified.
 
 ## Generic transaction (T1)
 
@@ -49,7 +55,7 @@ Control packet: `[04, cmd, subcmd, 0,0,0,0,0, value_lo, value_hi, 0…]`
 | `0x02` | COMMIT | W | 0 | — |
 | `0x11` | WRITE keymap **base layer** | W | 9 (block count) | 576 B: 144 slots × 4 + `AA 55` |
 | `0x13` | Write LED effect | W | 1 | mode packet (below) |
-| `0x17` | Write sleep timer | W | 1 | candidate corrected payload: data[6] = 0/1/2/3 (never, 1, 5, 30 min); see SLEEP-FIX.md |
+| `0x17` | Write sleep timer | W | 1 | full keyboard settings payload (see below); data[6] = 0/1/2/3 |
 | `0x18` | START | W | flag (1 settings, 0 image/RGB) | — |
 | `0x19` | Open MACRO session | W | — | — |
 | `0x20` | Battery read | R | — | req **without the 04 prefix**: `[20 01]`, reply `[20 01 00 pct]` (FF = wired full) |
@@ -62,6 +68,26 @@ Control packet: `[04, cmd, subcmd, 0,0,0,0,0, value_lo, value_hi, 0…]`
 
 No keymap/macro reads exist: the official app keeps state client-side
 (`%APPDATA%\AJAZZ AK820Pro Driver\config.xml`).
+
+### Shared keyboard settings (cmd 0x17)
+
+| Wired payload offset | Meaning | Wireless wire offset |
+|---:|---|---:|
+| 0–1 | Header `00 01` | Different framing |
+| 2 | Disable Alt+Tab | 6 |
+| 3 | Disable Alt+F4 | 7 |
+| 4 | Disable Windows/Super key | 8 |
+| 5 | Fn switch code | 9 |
+| 6 | Sleep code | 10 |
+| 8 | Key response time code | 12 |
+| 62–63 | `AA 55` | 18–19 |
+
+All six fields are written together. No verified readback exists. The previously
+hardware-tested standby packet used all locks disabled, Fn code 0 and response
+code 1. The new field offsets are statically traced; their physical behavior,
+wireless mode, and the Fn label mapping need hardware verification. Vendor code
+uses integer response settings and displays five response levels; the GUI also
+allows explicit raw code 0 because the original routine has a zero fallback.
 
 ### LED mode packet (cmd 0x13)
 16 useful bytes, trailer `AA 55` at 14..15 (0x55aa LE — exact vendor value):
@@ -123,15 +149,25 @@ Notes:
 Special case type 2: code 0xE0-0xE7 (bare modifier) → `[02, conv(code), 00]`
 via FUN_00451ca0 (0xE0→0x01 … 0xE7→0x80).
 
-### Macros (FUN_0042d6f0)
-1. `04 19` (T1, ack)
-2. `04 15` value=blockCount+1, then **multi-packet**: 400-byte index
-   (100 slots × 4 B, u16 LE data offset, 0 = empty) + blocks starting at
-   offset 400, trailer `AA 55`; each action = 4 B
-   `[delay_lo, delay_hi, key, flags]`;
-   flags: keyboard `B0`(press)/`30`(release), mouse `90`/`10`
-   (buttons 1/2/4), pure delay flag `50` (min 10 ms).
-3. `04 02` COMMIT, Sleep 30 ms.
+### Macros (FUN_0042d6f0, corrected in local release 4)
+- Allocate a zeroed 3584-byte image; first 400 bytes are 100 four-byte index entries.
+- Present nonempty slot: little-endian 16-bit byte offset, then two zero bytes.
+  Present empty slot: FF FF FF FF. Unused slots remain zero in the V1.0.0.5 routine.
+- Each block starts with an eight-byte header: u16 LE event count and six zero bytes.
+- A key or mouse action is `[00 00 key flags]`, followed by a separate delay
+  `[delay_lo delay_hi 00 50]` (minimum 10 ms). Standalone pause is one delay event.
+  Keyboard press/release flags B0/30; mouse press/release 90/10, buttons 1/2/4.
+- Let end be the first byte after the last macro block (400 if none). Number of
+  reports = end/64 (integer division) + (end%64 ? 2 : 1). Place AA 55 in the
+  final two bytes of that complete report image; remaining bytes are zero.
+- Transaction: 04 19 (ack), 04 15 (byte 8 = exact report count, ack),
+  wait 30 ms, send all 64-byte payloads as 65-byte feature reports (report ID 0,
+  no read between packets), wait 30 ms, 04 02 (ack). The Windows routine does
+  not issue the generic START or FINISH here. No commit after failed transfer.
+- Macro key bindings still require a keymap write; the UI now automatically
+  uploads macro memory before applying a layer containing macro assignments.
+- Trigger enum semantics are not fully confirmed on hardware. Test one repeat first.
+- See `docs/reverse-engineering/macros.md` for evidence and limitations.
 
 ### TFT screen (FUN_00422980; matches legacy_tft.rs)
 1. START flag 0
@@ -152,12 +188,13 @@ Payload format: 256-B header (gif_headlength): `[N, delay1, …, delayN-1,
 Try FF68 first, then FF67. Per-chunk ack = 64 B on the same interface.
 Full test upload verified: 17 chunks acked + COMMIT ok.
 
-## T2 commands (33 B, checksum at byte 8)
+## T2 commands (33 B, checksum at wire byte 32)
 
 | Cmd | Meaning | Payload |
 |----:|---------|---------|
 | `0x05` | Custom-mode select + brightness | `[05 10 00 … bright<<8 …]` |
-| `0x0F` | Apply settings (wireless mode) | — |
+| `0x0F` | Apply settings (wireless mode) | Raw report `[00 0F … checksum]`; not `04 0F` |
+| `0x07` | Keyboard settings | Raw report `[00 07 10 00 00 01 … AA 55 … checksum]`; see settings.md |
 | `0x14` | Write parameter i/N | `[14 <size> <idx> 0 <val…>]` — 7 params (layout A) / 21 params of 28 B (last 16 B) for 144 LEDs |
 | `0x1F` | **Apply** (settings OK button) | — |
 | single key (T2) | `[00 03|0D 04 <slot> <page p1 p2 p3> <csum>]` — 03 = base, 0D = Fn |
@@ -169,14 +206,14 @@ Full test upload verified: 17 chunks acked + COMMIT ok.
   (0x240/9 blocks).
 - The driver always sends COMMIT then FINISH; FINISH without COMMIT →
   status FF and a mute keyboard for ~2 s.
-- Wireless mode (`*(this+0x784) == 2`) routes settings through `04 0F` (T2);
+- Wireless mode (`*(this+0x784) == 2`) has separate settings and apply routines (T2, report IDs and framing as above);
   lighting still uses T1 packets.
 
 ## 2.4G dongle (0C45:FDFD) — preliminary notes
 - Interfaces `MI_03`/`MI_04` are vendor `0xFF60`:
   - MI_03: 32-byte input/output reports (no feature reports!)
   - MI_04: 64-byte input/output reports
-- The T2 transport (checksum, byte 8) uses **WriteFile** output reports
+- The T2 transport (checksum, wire byte 32) uses **WriteFile** output reports
   (FUN_00451220) — it is the dongle transport, not a feature transport.
 - With the keyboard in wired mode the dongle answers every write with the
   status packet `0f 01 01 11`; command acks should only appear once the
